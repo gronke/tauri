@@ -9,7 +9,7 @@
 pub use phf;
 use std::{
   borrow::Cow,
-  path::{Component, Path},
+  path::{Component, Path, PathBuf},
 };
 
 /// The token used for script nonces.
@@ -41,14 +41,11 @@ impl AsRef<str> for AssetKey {
   }
 }
 
-impl<P: AsRef<Path>> From<P> for AssetKey {
-  fn from(path: P) -> Self {
-    // TODO: change this to utilize `Cow` to prevent allocating an intermediate `PathBuf` when not necessary
-    let path = path.as_ref().to_owned();
-
+impl AssetKey {
+  fn from_path(path: &Path) -> Self {
     // add in root to mimic how it is used from a server url
     let path = if path.has_root() {
-      path
+      path.to_owned()
     } else {
       Path::new(&Component::RootDir).join(path)
     };
@@ -81,6 +78,26 @@ impl<P: AsRef<Path>> From<P> for AssetKey {
     AssetKey(buf)
   }
 }
+
+// `AssetKey` previously exposed `impl<P: AsRef<Path>> From<P> for AssetKey`. That blanket `From`
+// impl conflicts (E0119) with a trait impl in the `time` crate — pulled in transitively via
+// `plist` — once `time >= 0.3.47` resolves: coherence cannot prove `time`'s
+// `<_ as ModifierValue>::Type` projection is disjoint from `AssetKey`, so it rejects the blanket.
+// Concrete impls over the path-like types avoid the blanket (and the conflict) while keeping the
+// existing call sites working.
+macro_rules! impl_from_path_for_asset_key {
+  ($($ty:ty),* $(,)?) => {
+    $(
+      impl From<$ty> for AssetKey {
+        fn from(path: $ty) -> Self {
+          Self::from_path(path.as_ref())
+        }
+      }
+    )*
+  };
+}
+
+impl_from_path_for_asset_key!(&str, String, &String, &Path, PathBuf, &PathBuf);
 
 /// A Content-Security-Policy hash value for a specific directive.
 /// For more information see [the MDN page](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy#directives).

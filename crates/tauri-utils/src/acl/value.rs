@@ -114,9 +114,28 @@ impl From<bool> for Value {
   }
 }
 
-impl<T: Into<Number>> From<T> for Value {
+// These previously were a single blanket `impl<T: Into<Number>> From<T> for Value`. That blanket
+// conflicts (E0119) with a trait impl in the `time` crate (pulled in transitively via `plist`)
+// once `time >= 0.3.47` resolves: coherence can't prove `time`'s `<_ as ModifierValue>::Type`
+// projection is disjoint from `Value`. `Into<Number>` is satisfied only by `i64`/`f64`/`Number`,
+// so these three concrete impls reproduce the blanket exactly without the conflict.
+impl From<Number> for Value {
   #[inline(always)]
-  fn from(value: T) -> Self {
+  fn from(value: Number) -> Self {
+    Self::Number(value)
+  }
+}
+
+impl From<i64> for Value {
+  #[inline(always)]
+  fn from(value: i64) -> Self {
+    Self::Number(value.into())
+  }
+}
+
+impl From<f64> for Value {
+  #[inline(always)]
+  fn from(value: f64) -> Self {
     Self::Number(value.into())
   }
 }
